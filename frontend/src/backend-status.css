@@ -1,0 +1,7 @@
+.backend-status{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;color:#748279;font-size:11px}
+.backend-status i{width:7px;height:7px;border-radius:50%;background:#aab4ae}
+.backend-status.online i{background:#39a873;box-shadow:0 0 0 3px #39a8731a}
+.backend-status.offline i{background:#d65353;box-shadow:0 0 0 3px #d653531a}
+.backend-status.checking i{background:#d5a843;animation:backend-pulse 1.2s ease-in-out infinite}
+@keyframes backend-pulse{50%{opacity:.35}}
+@media(max-width:760px){.backend-status{font-size:0;gap:0}.backend-status i{width:8px;height:8px}}

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import './App.css'
+import './backend-status.css'
 
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8080/api'
+const API = import.meta.env.VITE_API_URL || 'https://ajaia-backend-ca24.onrender.com/api'
+const BACKEND_PING_URL = import.meta.env.VITE_BACKEND_PING_URL || `${API.replace(/\/$/, '')}/health`
 const dateLabel = (value) => value ? new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value)) : 'Just now'
 const initials = (value) => (value || '?').slice(0, 1).toUpperCase()
 const emptyCells = {}
@@ -154,6 +156,7 @@ function App() {
   const [active, setActive] = useState(null)
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
+  const [backendStatus, setBackendStatus] = useState('checking')
   const [loading, setLoading] = useState(Boolean(session))
   const [busy, setBusy] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
@@ -180,6 +183,35 @@ function App() {
   const selectionRange = useRef(null)
   const activeId = active?.id
   const activeContent = active?.content
+
+  useEffect(() => {
+    let timerId
+    let stopped = false
+    let controller
+    const ping = async () => {
+      controller = new AbortController()
+      const timeoutId = window.setTimeout(() => controller.abort(), 12000)
+      try {
+        const response = await fetch(BACKEND_PING_URL, { method: 'GET', cache: 'no-store', signal: controller.signal })
+        if (!response.ok) throw new Error(`Health check returned ${response.status}`)
+        setBackendStatus('online')
+      } catch {
+        setBackendStatus('offline')
+      } finally {
+        window.clearTimeout(timeoutId)
+        if (!stopped) {
+          const nextDelay = (8 + Math.random() * 4) * 60 * 1000
+          timerId = window.setTimeout(ping, nextDelay)
+        }
+      }
+    }
+    ping()
+    return () => {
+      stopped = true
+      window.clearTimeout(timerId)
+      controller?.abort()
+    }
+  }, [])
 
   const refresh = useCallback(async (preferredId) => {
     if (!session) return
@@ -379,7 +411,7 @@ function App() {
     </aside>
 
     <main className="main-area">
-      <header className="topbar"><div className="crumb"><span>{adminOpen ? 'Admin' : 'Workspace'}</span><span className="slash">/</span><b>{adminOpen ? 'Overview' : active?.title || 'Documents'}</b></div><div className="top-actions"><span className="save-state"><i />{notice || 'Ready'}</span>{filter !== 'shared' && <button className="icon-button" title="Import .txt or .md" onClick={() => fileRef.current?.click()}>Import</button>}<input ref={fileRef} type="file" accept=".txt,.md,text/plain,text/markdown" hidden onChange={importFile} /><button className="share-button" onClick={() => { if (active) { setEmail(''); setSelectedInvite(null); setSuggestions([]); setShareOpen(true) } }} disabled={!active}>Share</button>{active && canManage && <button className="delete-doc-button" onClick={() => setDeleteOpen(true)}>Delete</button>}<span className="avatar top-avatar">{initials(user)}</span></div></header>
+      <header className="topbar"><div className="crumb"><span>{adminOpen ? 'Admin' : 'Workspace'}</span><span className="slash">/</span><b>{adminOpen ? 'Overview' : active?.title || 'Documents'}</b></div><div className="top-actions"><span className={`backend-status ${backendStatus}`} title={`Backend health check: ${backendStatus}`}><i />API {backendStatus === 'checking' ? 'checking' : backendStatus}</span><span className="save-state"><i />{notice || 'Ready'}</span>{filter !== 'shared' && <button className="icon-button" title="Import .txt or .md" onClick={() => fileRef.current?.click()}>Import</button>}<input ref={fileRef} type="file" accept=".txt,.md,text/plain,text/markdown" hidden onChange={importFile} /><button className="share-button" onClick={() => { if (active) { setEmail(''); setSelectedInvite(null); setSuggestions([]); setShareOpen(true) } }} disabled={!active}>Share</button>{active && canManage && <button className="delete-doc-button" onClick={() => setDeleteOpen(true)}>Delete</button>}<span className="avatar top-avatar">{initials(user)}</span></div></header>
 
       {adminOpen ? <AdminPanel users={adminUsers} documents={adminDocs} /> : active && workbookFrom(active.content) ? <SpreadsheetEditor key={active.id} document={active} onSave={saveSpreadsheet} readOnly={!canManage} /> : active ? <div className="editor-layout">
         <div className="editor-head"><div className="title-row"><button className="back-link" onClick={() => setActive(null)} aria-label="Back to documents">Back</button>{canManage ? <input className="title-input" aria-label="Document title" value={active.title} maxLength={120} onChange={(event) => setActive((previous) => ({ ...previous, title: event.target.value }))} onBlur={rename} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} /> : <h1>{active.title}</h1>}</div><div className="doc-meta"><span className="doc-type">DOC</span><span>Edited {dateLabel(active.updatedAt)}</span><span className="dot-sep">|</span><span>{canManage ? 'Owned by you' : `Owned by ${active.owner}`}</span></div></div>
